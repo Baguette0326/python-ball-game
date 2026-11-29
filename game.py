@@ -1,0 +1,268 @@
+"""Game rules and physics, independent of the window and drawing code."""
+
+from dataclasses import dataclass, field
+import math
+
+from pygame import Vector2
+
+import settings as S
+
+
+@dataclass
+class Ball:
+    player: int
+    pos: Vector2
+    direction: Vector2
+    health: int = S.MAX_HEALTH
+    cooldown: float = 0.0
+    dash_time: float = 0.0
+    attack: bool = False
+    immunity: float = 0.0
+    ice_time: float = 0.0
+    contacts: set = field(default_factory=set)
+
+    @property
+    def speed(self):
+        return (S.BASE_SPEED * (S.DASH_MULTIPLIER if self.dash_time > 0 else 1)
+                * (S.ICE_MULTIPLIER if self.ice_time > 0 else 1))
+
+    @property
+    def velocity(self):
+        return self.direction * self.speed
+
+    def dash(self):
+        if self.cooldown > 0:
+            return False
+        self.cooldown = S.DASH_COOLDOWN
+        self.dash_time = S.DASH_DURATION
+        self.attack = True
+        return True
+
+    def damage(self, amount):
+        if self.immunity > 0:
+            return False
+        self.health = max(0, self.health - amount)
+        self.immunity = S.IMMUNITY_DURATION
+        return True
+
+    def tick(self, dt):
+        for name in ('cooldown', 'dash_time', 'immunity', 'ice_time'):
+            setattr(self, name, max(0.0, getattr(self, name) - dt))
+        if self.dash_time == 0:
+            self.attack = False
+
+
+@dataclass
+class Item:
+    kind: str
+    pos: Vector2
+    owner: int
+
+
+def wall_collision(ball):
+    offset = ball.pos - S.ARENA_CENTER
+    limit = S.ARENA_RADIUS - S.BALL_RADIUS
+    if offset.length_squared() >= limit * limit:
+        normal = offset.normalize()
+        ball.pos = Vector2(S.ARENA_CENTER) + normal * limit
+        if ball.direction.dot(normal) > 0:
+            ball.direction = ball.direction.reflect(normal)
+
+
+def ball_collision(a, b):
+    offset = b.pos - a.pos
+    distance = offset.length()
+    if distance > 2 * S.BALL_RADIUS:
+        return False
+    normal = offset / distance if distance > 0.00001 else Vector2(1, 0)
+    overlap = 2 * S.BALL_RADIUS - distance
+    a.pos -= normal * (overlap / 2 + 0.01)
+    b.pos += normal * (overlap / 2 + 0.01)
+    va, vb = a.velocity, b.velocity
+    approach = (va - vb).dot(normal)
+    if approach <= 0:
+        return False
+
+    # Equal-mass impulse, followed by an arcade speed normalisation. Timed
+    # effects own speed so an impact cannot transfer a permanent dash boost.
+    new_a, new_b = va - approach * normal, vb + approach * normal
+    a.direction = new_a.normalize() if new_a.length_squared() > 0.00001 else -normal
+    b.direction = new_b.normalize() if new_b.length_squared() > 0.00001 else normal
+    attack_a, attack_b = a.attack, b.attack
+    if attack_a:
+        b.damage(S.DASH_DAMAGE)
+        a.attack = False
+    if attack_b:
+        a.damage(S.DASH_DAMAGE)
+        b.attack = False
+    return True
+
+
+class Game:
+    def __init__(self):
+        self.scores = [0, 0]
+        self.round_number = 0
+        self.new_round()
+        self.state = 'menu'
+
+    def new_round(self):
+        self.round_number += 1
+        self.balls = []
+        self.angles = [-12.0, -12.0]
+        for player in range(2):
+            side = -1 if (player + self.round_number) % 2 else 1
+            pos = Vector2(S.ARENA_CENTER) + Vector2(side * 180, 0)
+            direction = Vector2(-side, 0).rotate(self.angles[player])
+            self.balls.append(Ball(player, pos, direction))
+        self.ready = [False, False]
+        self.items = []
+        self.elapsed = 0.0
+        self.next_placement = S.PLACEMENT_INTERVAL
+        self.break_number = 0
+        self.placement_queue = []
+        self.selected_item = 'spike'
+        self.message = ''
+        self.result = ''
+        self.countdown = 0.0
+        self.state = 'aim'
+
+    def restart(self):
+        self.scores = [0, 0]
+        self.round_number = 0
+        self.new_round()
+
+    def aim(self, player, change):
+        if self.state != 'aim' or self.ready[player]:
+            return
+        self.angles[player] = max(-65, min(65, self.angles[player] + change))
+        inward = Vector2(S.ARENA_CENTER) - self.balls[player].pos
+        self.balls[player].direction = inward.normalize().rotate(self.angles[player])
+
+    def lock(self, player):
+        if self.state == 'aim':
+            self.ready[player] = True
+            if all(self.ready):
+                self.start_countdown()
+
+    def start_countdown(self):
+        self.countdown = 3.0
+        self.state = 'countdown'
+
+    def dash(self, player):
+        if self.state == 'combat':
+            self.balls[player].dash()
+
+    def pause(self):
+        if self.state == 'paused':
+            self.state = self.previous_state
+        elif self.state in ('combat', 'countdown', 'placement', 'aim'):
+            self.previous_state = self.state
+            self.state = 'paused'
+
+    def item_count(self, player):
+        return sum(item.owner == player for item in self.items)
+
+    @property
+    def placer(self):
+        return self.placement_queue[0] if self.placement_queue else None
+
+    def valid_placement(self, pos):
+        pos = Vector2(pos)
+        if pos.distance_to(S.ARENA_CENTER) > S.ARENA_RADIUS - S.ITEM_RADIUS - 2*S.BALL_RADIUS:
+            return False, 'Leave space beside the arena wall.'
+        if any(pos.distance_to(b.pos) < S.ITEM_RADIUS + 3*S.BALL_RADIUS for b in self.balls):
+            return False, 'Too close to a player.'
+        if any(pos.distance_to(i.pos) < 2*S.ITEM_RADIUS + 2*S.BALL_RADIUS for i in self.items):
+            return False, 'Leave space between items.'
+        return True, 'Click to place here.'
+
+    def place(self, pos):
+        if self.state != 'placement':
+            return False
+        valid, reason = self.valid_placement(pos)
+        self.message = reason
+        if not valid or self.item_count(self.placer) >= S.MAX_ITEMS_PER_PLAYER:
+            return False
+        self.items.append(Item(self.selected_item, Vector2(pos), self.placer))
+        self.skip()
+        return True
+
+    def skip(self):
+        if self.state != 'placement':
+            return
+        self.placement_queue.pop(0)
+        self.message = ''
+        if not self.placement_queue:
+            self.start_countdown()
+
+    def begin_placement(self):
+        first = (self.round_number - 1 + self.break_number) % 2
+        self.break_number += 1
+        self.placement_queue = [p for p in (first, 1-first)
+                                if self.item_count(p) < S.MAX_ITEMS_PER_PLAYER]
+        if self.placement_queue:
+            self.selected_item = 'spike'
+            self.state = 'placement'
+
+    def finish_round(self):
+        h1, h2 = [b.health for b in self.balls]
+        if h1 == h2:
+            self.result = 'ROUND DRAW'
+        else:
+            winner = 0 if h1 > h2 else 1
+            self.scores[winner] += 1
+            self.result = f'PLAYER {winner + 1} WINS'
+        self.state = 'match_end' if max(self.scores) >= 2 else 'round_end'
+
+    def update(self, dt):
+        if self.state == 'countdown':
+            self.countdown = max(0, self.countdown - dt)
+            if self.countdown == 0:
+                self.state = 'combat'
+            return
+        if self.state != 'combat':
+            return
+        # Substeps keep max movement well below a ball radius, even during dash.
+        steps = max(1, math.ceil(dt / S.PHYSICS_STEP))
+        step = dt / steps
+        for _ in range(steps):
+            self.physics(step)
+            self.elapsed += step
+            if any(b.health <= 0 for b in self.balls) or self.elapsed >= S.ROUND_DURATION:
+                self.finish_round()
+                break
+            if self.elapsed >= self.next_placement:
+                self.next_placement += S.PLACEMENT_INTERVAL
+                self.begin_placement()
+                if self.state != 'combat':
+                    break
+
+    def physics(self, dt):
+        for ball in self.balls:
+            ball.tick(dt)
+            ball.pos += ball.velocity * dt
+            wall_collision(ball)
+        ball_collision(*self.balls)
+        for ball in self.balls:
+            touching = set()
+            for index, item in enumerate(self.items):
+                offset = ball.pos - item.pos
+                distance = offset.length()
+                contact_distance = S.BALL_RADIUS + S.ITEM_RADIUS
+                # A small contact margin avoids rearming because of correction.
+                if distance <= contact_distance + 0.5:
+                    touching.add(index)
+                if distance > contact_distance:
+                    continue
+                if item.kind == 'ice':
+                    if index not in ball.contacts:
+                        ball.ice_time = S.ICE_DURATION
+                else:
+                    normal = offset.normalize() if distance > 0.00001 else -ball.direction
+                    ball.pos = item.pos + normal * (contact_distance + 0.01)
+                    if ball.direction.dot(normal) < 0:
+                        ball.direction = ball.direction.reflect(normal)
+                    if index not in ball.contacts:
+                        ball.damage(S.SPIKE_DAMAGE)
+            ball.contacts = touching
+            wall_collision(ball)

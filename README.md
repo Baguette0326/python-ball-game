@@ -1,8 +1,36 @@
 # Python Ball Game
 
-A two-player, 2D arena fighting game planned in **Python and Pygame** for CHE120. Launch your ball into a circular arena, time dash attacks, and place hazards that can help you win or backfire on you.
+A two-player, 2D arena fighting game in **Python and Pygame** for CHE120. Launch your ball into a circular arena, time dash attacks, and place hazards that can help you win or backfire on you.
 
-**Status: design stage.** This README describes the proposed game and development plan. No playable implementation is included yet. Controls, numbers, and file names below are starting proposals for the group to test and adjust.
+**Status: playable demo, titled Ricochet Lab.** Implemented: launch aiming, circular-wall and ball collisions, dash combat, health, spike/ice placement breaks, pause, round results, and first-to-two matches. The values below are initial tuning choices, not playtested balance results. Sound, networking, full freezing, and continuous steering are not implemented.
+
+## Run the demo
+
+Use Python 3.10 or later (tested with Python 3.12 and Pygame 2.6.1). From this repository's folder:
+
+```bash
+python -m pip install -r requirements.txt
+python main.py
+```
+
+On Windows, you can then double-click `play.bat`. It uses `.venv` if present, otherwise `python` from your PATH. A virtual environment is recommended:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe main.py
+```
+
+**Quick controls:** Enter starts the match. P1 aims with A/D and locks with W; P2 aims with Left/Right and locks with Up. Dash with Space (P1) and Right Shift or `/` (P2). During placement, choose 1 for spike or 2 for ice and click the arena; Enter skips. Escape pauses. Buttons and hints are also shown on screen. Two local players are required; there is no computer opponent.
+
+Run the automated checks:
+
+```bash
+python -m unittest -v
+python main.py --smoke-test
+```
+
+The smoke test renders 600 frames without a visible window and saves state previews to the ignored `artifacts/` folder. Rule/input tests cover collisions, damage, effects, placement, timing, resets, and a complete simulated round. Human two-player balance testing is still needed. The demo was generated with AI assistance; it does not establish individual group contributions or instructor approval.
 
 ## The idea
 
@@ -113,7 +141,7 @@ Shield pickups, healing, moving obstacles, and live placement during combat are 
 | --- | --- | --- |
 | Adjust launch angle | A / D | Left / Right arrows |
 | Lock launch angle | W | Up arrow |
-| Dash during combat | Space | Right Shift |
+| Dash during combat | Space | Right Shift or `/` |
 | Select item during own placement turn | 1 = spike, 2 = ice | Same shared controls |
 | Place item | Left mouse click | Left mouse click |
 | Skip placement turn | Enter | Enter |
@@ -182,27 +210,26 @@ Keep the implementation understandable for the whole group. Pygame handles the w
 
 **Fast movement:** use small physics steps, with maximum travel per step smaller than the smallest relevant collision radius. Test dash-speed contacts and slow frames specifically. A render-rate target alone does not prevent a ball from jumping through another ball or obstacle.
 
-### Suggested organisation
+### Current organisation
 
-These files are planned, not currently present:
+The demo keeps the rules separate from rendering so the group can inspect and test them without opening a window:
 
 ```text
-main.py          Window, event loop, and transitions between game states
-settings.py      Colours, dimensions, controls, and tuning values
-ball.py          Ball state, movement, health, dash, and timed effects
-physics.py       Boundary, ball, and obstacle collision calculations
-items.py         Spike/ice behaviour and placement validation
-ui.py            Arena drawing, HUD, menus, previews, and result screens
-requirements.txt Tested dependency versions once a runnable build exists
+main.py          Window, input, drawing, menus, HUD, and smoke-test runner
+game.py          Ball/item state, physics, combat, placement, and round flow
+settings.py      Colours, dimensions, and tuning values
+test_game.py     Automated rule and input checks
+requirements.txt Pygame dependency pinned to the tested version
+play.bat         Windows launcher
 ```
 
-Simple functions and dictionaries are acceptable if the team is more comfortable with them than classes. Agree on how ball state is represented before splitting the work.
+The demo uses small dataclasses for balls and items and a Game class for shared state. If game.py grows substantially, collision and item functions can move into separate modules later.
 
-Suggested states: `MENU`, `LAUNCH_SETUP`, `COUNTDOWN`, `COMBAT`, `PLACEMENT`, `PAUSED`, `ROUND_END`, and `MATCH_END`. The countdown should remember whether it is starting a fresh round or resuming an existing fight.
+Implemented states: `menu`, `aim`, `countdown`, `combat`, `placement`, `paused`, `round_end`, and `match_end`. New-round setup resets round data before the countdown; resuming after placement preserves it.
 
 ## Build plan
 
-Complete and play each stage before adding the next.
+The demo implements these stages as a starting point. The group should now play through them, understand the code, and adjust the rules and presentation.
 
 | Stage | Deliverable | Ready when... |
 | --- | --- | --- |
