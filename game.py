@@ -23,6 +23,7 @@ class Ball:
 
     @property
     def speed(self):
+        # Dash and ice change speed without changing the direction from the last bounce.
         return (S.BASE_SPEED * (S.DASH_MULTIPLIER if self.dash_time > 0 else 1)
                 * (S.ICE_MULTIPLIER if self.ice_time > 0 else 1))
 
@@ -61,10 +62,12 @@ class Item:
 
 def wall_collision(ball):
     offset = ball.pos - S.ARENA_CENTER
+    # Use the ball's edge to decide when it hits the wall.
     limit = S.ARENA_RADIUS - S.BALL_RADIUS
     if offset.length_squared() >= limit * limit:
         normal = offset.normalize()
         ball.pos = Vector2(S.ARENA_CENTER) + normal * limit
+        # Only bounce if it's heading out. A ball moving back in is already fine.
         if ball.direction.dot(normal) > 0:
             ball.direction = ball.direction.reflect(normal)
 
@@ -76,6 +79,7 @@ def ball_collision(a, b):
         return False
     normal = offset / distance if distance > 0.00001 else Vector2(1, 0)
     overlap = 2 * S.BALL_RADIUS - distance
+    # Move both balls apart so they don't stay stuck inside each other.
     a.pos -= normal * (overlap / 2 + 0.01)
     b.pos += normal * (overlap / 2 + 0.01)
     va, vb = a.velocity, b.velocity
@@ -83,8 +87,8 @@ def ball_collision(a, b):
     if approach <= 0:
         return False
 
-    # Equal-mass impulse, followed by an arcade speed normalisation. Timed
-    # effects own speed so an impact cannot transfer a permanent dash boost.
+    # The bounce swaps the part of each velocity along the line between the balls.
+    # Use the new directions but keep each ball's own dash or ice effect.
     new_a, new_b = va - approach * normal, vb + approach * normal
     a.direction = new_a.normalize() if new_a.length_squared() > 0.00001 else -normal
     b.direction = new_b.normalize() if new_b.length_squared() > 0.00001 else normal
@@ -109,6 +113,7 @@ class Game:
         self.round_number += 1
         self.balls = []
         self.angles = [-12.0, -12.0]
+        # Swap starting sides each round. The match score carries over.
         for player in range(2):
             side = -1 if (player + self.round_number) % 2 else 1
             pos = Vector2(S.ARENA_CENTER) + Vector2(side * 180, 0)
@@ -168,6 +173,7 @@ class Game:
 
     def valid_placement(self, pos):
         pos = Vector2(pos)
+        # Leave room for a ball to get past the item, and keep it away from both players.
         if pos.distance_to(S.ARENA_CENTER) > S.ARENA_RADIUS - S.ITEM_RADIUS - 2*S.BALL_RADIUS:
             return False, 'Leave space beside the arena wall.'
         if any(pos.distance_to(b.pos) < S.ITEM_RADIUS + 3*S.BALL_RADIUS for b in self.balls):
@@ -196,6 +202,7 @@ class Game:
             self.start_countdown()
 
     def begin_placement(self):
+        # Take turns getting first pick. Skip players who have used all three items.
         first = (self.round_number - 1 + self.break_number) % 2
         self.break_number += 1
         self.placement_queue = [p for p in (first, 1-first)
@@ -222,7 +229,7 @@ class Game:
             return
         if self.state != 'combat':
             return
-        # Substeps keep max movement well below a ball radius, even during dash.
+        # Move in small steps so a fast dash is less likely to jump through a ball.
         steps = max(1, math.ceil(dt / S.PHYSICS_STEP))
         step = dt / steps
         for _ in range(steps):
@@ -249,7 +256,7 @@ class Game:
                 offset = ball.pos - item.pos
                 distance = offset.length()
                 contact_distance = S.BALL_RADIUS + S.ITEM_RADIUS
-                # A small contact margin avoids rearming because of correction.
+                # Leave a little margin so nudging a ball out of a spike doesn't count as a fresh hit.
                 if distance <= contact_distance + 0.5:
                     touching.add(index)
                 if distance > contact_distance:

@@ -29,4 +29,5 @@ ORANGE = (255, 173, 100)
 RED = (255, 102, 124)
 ICE = (151, 207, 255)
 GREEN = (166, 234, 161)
+# Use the same player colours on the balls, health bars, and control hints.
 PLAYER_COLORS = (CYAN, ORANGE)

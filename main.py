@@ -79,6 +79,7 @@ class App:
         if event.type == pygame.QUIT:
             self.running = False
         elif event.type == pygame.KEYDOWN:
+            # The same key can do different things depending on the screen.
             key = event.key
             if key == pygame.K_ESCAPE:
                 g.pause()
@@ -270,6 +271,7 @@ class App:
             self.button('PAUSE  /  ESC', (x, 710, 322, 44), 'pause', S.MUTED)
 
     def draw(self):
+        # Rebuild the clickable areas from whichever buttons are visible this frame.
         self.buttons = []
         self.screen.fill(S.BG)
         self.draw_arena()
@@ -280,10 +282,12 @@ class App:
     def run(self):
         self.draw()
         while self.running:
+            # Pygame gives us milliseconds. Cap the gap so one slow frame can't jump the match ahead.
             dt = min(self.clock.tick(60)/1000, 0.1)
             self.mouse = pygame.mouse.get_pos()
             for event in pygame.event.get():
                 self.event(event)
+            # Poll the aim keys so holding one down turns the arrow smoothly.
             keys = pygame.key.get_pressed()
             self.game.aim(0, (keys[pygame.K_d]-keys[pygame.K_a])*85*dt)
             self.game.aim(1, (keys[pygame.K_RIGHT]-keys[pygame.K_LEFT])*85*dt)
