@@ -18,16 +18,17 @@ ITEM_RADIUS = 23
 ROUND_DURATION = 90
 PLACEMENT_INTERVAL = 15
 MAX_ITEMS_PER_PLAYER = 3
+# Physics runs in smaller steps than drawing so fast balls still hit things.
 PHYSICS_STEP = 1 / 240
 
-BG = (12, 18, 30)
-PANEL = (23, 32, 47)
-MUTED = (145, 162, 184)
-WHITE = (236, 243, 247)
-CYAN = (72, 218, 234)
-ORANGE = (255, 173, 100)
-RED = (255, 102, 124)
-ICE = (151, 207, 255)
-GREEN = (166, 234, 161)
+BG = (247, 244, 233)
+HOVER = (233, 228, 212)
+MUTED = (105, 99, 89)
+INK = (41, 37, 32)
+CYAN = (29, 101, 118)
+ORANGE = (156, 70, 32)
+RED = (161, 47, 56)
+ICE = (45, 101, 158)
+GREEN = (50, 106, 56)
 # Use the same player colours on the balls, health bars, and control hints.
 PLAYER_COLORS = (CYAN, ORANGE)

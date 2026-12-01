@@ -19,20 +19,20 @@ class App:
         pygame.display.set_caption('Ricochet Lab | Pygame demo')
         self.clock = pygame.time.Clock()
         self.fonts = {size: pygame.font.Font(None, size)
-                      for size in (18, 20, 22, 24, 28, 34, 42, 56, 96)}
+                      for size in (18, 20, 22, 24, 28, 42)}
         self.game = Game()
         self.running = True
         self.buttons = []
-        self.trails = [[], []]
         self.mouse = (0, 0)
 
-    def text(self, value, xy, size=24, color=S.WHITE, center=False):
+    def text(self, value, xy, size=24, color=S.INK, center=False):
         rendered = self.fonts[size].render(str(value), True, color)
         rect = rendered.get_rect(center=xy) if center else rendered.get_rect(topleft=xy)
         self.screen.blit(rendered, rect)
         return rect
 
     def paragraph(self, value, xy, width=305, color=S.MUTED, size=22):
+        # Pygame draws one line at a time, so wrap long hints to fit the sidebar.
         x, y = xy
         line = ''
         for word in value.split():
@@ -47,26 +47,20 @@ class App:
             self.text(line, (x, y), size, color)
         return y + size + 4
 
-    def panel(self, rect, color=S.PANEL):
-        pygame.draw.rect(self.screen, (5, 10, 19), pygame.Rect(rect).move(0, 5), border_radius=18)
-        pygame.draw.rect(self.screen, color, rect, border_radius=18)
-
-    def button(self, label, rect, action, color=S.CYAN):
+    def button(self, label, rect, action, color=S.INK):
         rect = pygame.Rect(rect)
-        hovered = rect.collidepoint(self.mouse)
-        fill = tuple(min(255, c + 18) for c in color) if hovered else color
-        pygame.draw.rect(self.screen, fill, rect, border_radius=11)
-        self.text(label, rect.center, 24, S.BG, center=True)
+        if rect.collidepoint(self.mouse):
+            pygame.draw.rect(self.screen, S.HOVER, rect)
+        pygame.draw.rect(self.screen, color, rect, 1)
+        self.text(label, rect.center, 24, color, center=True)
         self.buttons.append((rect, action))
 
     def action(self, name):
         g = self.game
         if name == 'start':
             g.restart()
-            self.trails = [[], []]
         elif name == 'next':
             g.new_round()
-            self.trails = [[], []]
         elif name == 'pause':
             g.pause()
         elif name in ('spike', 'ice'):
@@ -106,6 +100,7 @@ class App:
                 elif key == pygame.K_RETURN:
                     self.action('start' if g.state == 'match_end' else 'next')
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            # Give buttons first dibs on clicks before trying to place anything.
             for rect, action in self.buttons:
                 if rect.collidepoint(event.pos):
                     self.action(action)
@@ -119,15 +114,15 @@ class App:
         x, y = round(pos.x), round(pos.y)
         if item.kind == 'spike':
             points = []
-            for i in range(24):
-                angle = i * math.pi / 12
-                radius = S.ITEM_RADIUS if i % 2 == 0 else 16
+            # Alternate long and short points to get the spike shape.
+            for i in range(16):
+                angle = i * math.pi / 8
+                radius = S.ITEM_RADIUS if i % 2 == 0 else 13
                 points.append((x + math.cos(angle)*radius, y + math.sin(angle)*radius))
-            pygame.draw.polygon(self.screen, color, points, 2 if ghost else 0)
-            pygame.draw.circle(self.screen, S.BG, (x, y), 9)
+            pygame.draw.polygon(self.screen, color, points, 1 if ghost else 2)
+            pygame.draw.line(self.screen, color, (x-5, y+5), (x+5, y-5), 1)
         else:
-            pygame.draw.circle(self.screen, (35, 68, 88), (x, y), S.ITEM_RADIUS)
-            pygame.draw.circle(self.screen, color, (x, y), S.ITEM_RADIUS, 2)
+            pygame.draw.circle(self.screen, color, (x, y), S.ITEM_RADIUS, 1 if ghost else 2)
             for angle in (0, 60, 120):
                 v = pygame.Vector2(12, 0).rotate(angle)
                 pygame.draw.line(self.screen, color, pos-v, pos+v, 2)
@@ -136,33 +131,29 @@ class App:
 
     def draw_arena(self):
         center = pygame.Vector2(S.ARENA_CENTER)
-        pygame.draw.circle(self.screen, (5, 10, 19), center + (0, 7), S.ARENA_RADIUS+9)
-        pygame.draw.circle(self.screen, (20, 31, 45), center, S.ARENA_RADIUS)
-        for x in range(110, 635, 26):
-            for y in range(170, 695, 26):
-                if center.distance_to((x, y)) < S.ARENA_RADIUS-12:
-                    pygame.draw.circle(self.screen, (35, 48, 63), (x, y), 1)
-        pygame.draw.circle(self.screen, (69, 91, 110), center, S.ARENA_RADIUS, 3)
-        pygame.draw.circle(self.screen, (34, 49, 65), center, S.ARENA_RADIUS-8, 1)
-        for angle in range(0, 360, 30):
-            unit = pygame.Vector2(1, 0).rotate(angle)
-            pygame.draw.line(self.screen, (102, 127, 144), center + unit*(S.ARENA_RADIUS+5),
-                             center + unit*(S.ARENA_RADIUS+11), 2)
-        self.text('R / L', (365, 430), 56, (35, 49, 63), center=True)
+        # A steady wobble makes the outline look drawn by hand. Physics still uses a circle.
+        points = []
+        for i in range(100):
+            angle = i * math.tau / 100
+            radius = S.ARENA_RADIUS + 1.8*math.sin(11*angle) + math.cos(23*angle)
+            points.append(center + pygame.Vector2(math.cos(angle), math.sin(angle))*radius)
+        pygame.draw.lines(self.screen, S.INK, True, points, 2)
+        # Add a few partial pencil strokes instead of a second full outline.
+        for start, stop in ((5, 18), (36, 49), (65, 75), (86, 98)):
+            pygame.draw.lines(self.screen, S.MUTED, False,
+                              [center + (p-center)*1.015 for p in points[start:stop]])
         for item in self.game.items:
             self.draw_item(item)
         for ball in self.game.balls:
             color = S.PLAYER_COLORS[ball.player]
-            for i, pos in enumerate(self.trails[ball.player]):
-                pygame.draw.circle(self.screen, tuple(int(c*0.35) for c in color), pos, max(2, i//2))
-            pygame.draw.circle(self.screen, (5, 10, 19), ball.pos + (0, 4), S.BALL_RADIUS+2)
             pygame.draw.circle(self.screen, color, ball.pos, S.BALL_RADIUS)
+            # Keep short status marks so players can still tell what just happened.
             if ball.attack:
-                pygame.draw.circle(self.screen, S.WHITE, ball.pos, S.BALL_RADIUS+7, 3)
+                pygame.draw.circle(self.screen, S.INK, ball.pos, S.BALL_RADIUS+6, 2)
             if ball.ice_time > 0:
                 pygame.draw.circle(self.screen, S.ICE, ball.pos, S.BALL_RADIUS+4, 2)
-            if ball.immunity > 0 and int(ball.immunity * 25) % 2:
-                pygame.draw.circle(self.screen, S.WHITE, ball.pos, S.BALL_RADIUS, 4)
+            if ball.immunity > 0:
+                self.text('!', ball.pos+(0, -29), 22, S.RED, center=True)
             self.text(ball.player+1, ball.pos + (0, 1), 24, S.BG, center=True)
             if self.game.state == 'aim':
                 start, end = ball.pos + ball.direction*28, ball.pos + ball.direction*85
@@ -177,25 +168,23 @@ class App:
             color = S.GREEN if valid else S.RED
             self.text('OK' if valid else 'X', (self.mouse[0], self.mouse[1]-38), 22, color, center=True)
         if self.game.state in ('countdown', 'paused'):
-            pygame.draw.circle(self.screen, S.BG, center, 76)
-            self.text(math.ceil(self.game.countdown) if self.game.state == 'countdown' else 'II',
-                      center, 96, S.WHITE, center=True)
+            pygame.draw.circle(self.screen, S.BG, center, 48)
+            self.text(math.ceil(self.game.countdown) if self.game.state == 'countdown' else 'Paused',
+                      center, 42, center=True)
 
     def draw_hud(self):
         g = self.game
-        self.text('RICOCHET', (36, 24), 42)
-        self.text('LAB', (218, 24), 42, S.CYAN)
-        self.text('TWO PLAYERS. ONE UNFORGIVING CIRCLE.', (38, 65), 18, S.MUTED)
-        self.text('PYGAME / PLAYABLE PROTOTYPE', (745, 40), 20, S.MUTED)
+        self.text('Ricochet Lab', (36, 28), 42)
+        pygame.draw.lines(self.screen, S.INK, False, [(38, 64), (98, 65), (159, 63), (219, 64)])
         for p, ball in enumerate(g.balls):
             x = 36 + p*330
             color = S.PLAYER_COLORS[p]
-            self.panel((x, 98, 312, 65))
             self.text(f'PLAYER {p+1}', (x+16, 109), 20, color)
             self.text(f'{ball.health:03d} HP', (x+234, 109), 20)
-            pygame.draw.rect(self.screen, (46, 57, 72), (x+16, 137, 280, 8), border_radius=4)
+            # The outline stays put while the fill shrinks with health.
+            pygame.draw.rect(self.screen, S.INK, (x+16, 136, 280, 10), 1)
             if ball.health:
-                pygame.draw.rect(self.screen, color, (x+16, 137, 280*ball.health/S.MAX_HEALTH, 8), border_radius=4)
+                pygame.draw.rect(self.screen, color, (x+17, 137, 278*ball.health/S.MAX_HEALTH, 8))
         self.text(f'ROUND {g.round_number:02d}', (42, 185), 20, S.MUTED)
         remaining = max(0, math.ceil(S.ROUND_DURATION - g.elapsed))
         self.text(f'{remaining//60:02d}:{remaining%60:02d}', (589, 181), 28)
@@ -204,31 +193,28 @@ class App:
             ready = ball.cooldown <= 0
             self.text('SPACE' if p == 0 else 'R SHIFT or /', (x, 716), 20, S.PLAYER_COLORS[p])
             self.text('DASH READY' if ready else f'RECHARGE {ball.cooldown:.1f}s', (x, 740), 20,
-                      S.WHITE if ready else S.MUTED)
-            pygame.draw.rect(self.screen, (42, 56, 71), (x, 766, 205, 4), border_radius=2)
-            pygame.draw.rect(self.screen, S.PLAYER_COLORS[p],
-                             (x, 766, 205*(1-ball.cooldown/S.DASH_COOLDOWN), 4), border_radius=2)
+                      S.INK if ready else S.MUTED)
 
     def draw_sidebar(self):
         g = self.game
-        self.panel((710, 98, 374, 680))
+        # Controls live to the right so they never cover the fight.
+        pygame.draw.line(self.screen, S.MUTED, (710, 98), (710, 768), 1)
         x = 736
         self.text('MATCH SCORE', (x, 124), 18, S.MUTED)
         self.text(f'{g.scores[0]}  :  {g.scores[1]}', (x, 151), 42)
         self.text('FIRST TO TWO WINS', (890, 162), 18, S.MUTED)
-        pygame.draw.line(self.screen, (47, 60, 77), (x, 211), (1058, 211))
-        titles = {'menu': 'BOUNCE. STRIKE. BUILD.', 'aim': 'CHOOSE YOUR ANGLE',
-                  'countdown': 'GET READY', 'combat': 'MAKE CONTACT',
-                  'placement': f'PLAYER {(g.placer or 0)+1}: BUILD', 'paused': 'TAKE A BREATHER',
+        pygame.draw.line(self.screen, S.MUTED, (x, 211), (1058, 211))
+        titles = {'menu': 'How to play', 'aim': 'Aim your ball',
+                  'countdown': 'Get ready', 'combat': 'Fight',
+                  'placement': f'Player {(g.placer or 0)+1} places an item', 'paused': 'Paused',
                   'round_end': g.result, 'match_end': g.result}
         self.text(titles[g.state], (x, 239), 28)
         if g.state == 'menu':
-            y = self.paragraph('A tiny arena with a mean streak. Time your dash, strike your rival, then reshape the fight with hazards.', (x, 288))
-            for label, detail in [('01 / AIM', 'Pick a launch angle. Both balls enter together.'),
-                                  ('02 / STRIKE', 'Dash into your opponent. Ordinary bumps are harmless.'),
-                                  ('03 / BUILD', 'Every 15 seconds, place spikes or ice. They affect both players.')]:
-                self.text(label, (x, y+18), 20, S.CYAN)
-                y = self.paragraph(detail, (x, y+44))
+            y = 290
+            for detail in ('Pick an angle and launch both balls together.',
+                           'Dash into the other ball to deal damage.',
+                           'Take turns placing spikes or ice every 15 seconds.'):
+                y = self.paragraph(detail, (x, y)) + 24
             self.button('START MATCH  /  ENTER', (x, 690, 322, 50), 'start')
         elif g.state == 'aim':
             self.paragraph('Aim into the arena, then lock in. Your ball moves automatically once the fight begins.', (x, 290))
@@ -245,7 +231,7 @@ class App:
             self.button(('SELECTED: ' if g.selected_item == 'ice' else '')+'2 / ICE', (x, 500, 322, 48), 'ice', S.ICE)
             self.text('Pass through. Slow for 1.5 seconds.', (x, 559), 20, S.MUTED)
             reason = g.message or g.valid_placement(self.mouse)[1]
-            self.paragraph(reason, (x, 607), color=S.WHITE)
+            self.paragraph(reason, (x, 607), color=S.INK)
             self.button('SKIP TURN  /  ENTER', (x, 690, 322, 50), 'skip', S.MUTED)
         elif g.state in ('round_end', 'match_end'):
             self.paragraph('Match complete.' if g.state == 'match_end' else 'Round complete. The next round starts with a fresh arena and full health.', (x, 290))
@@ -259,15 +245,13 @@ class App:
             self.button('RESUME  /  ESC', (x, 620, 322, 50), 'pause')
             self.button('RESTART MATCH', (x, 690, 322, 50), 'start', S.MUTED)
         else:
-            self.paragraph('Dash when your paths meet. A bright ring means your attack is active.', (x, 290))
-            self.text('20', (x, 390), 56, S.CYAN)
-            self.text('DAMAGE PER DASH HIT', (x+75, 411), 18, S.MUTED)
-            self.text('3s', (x, 463), 56, S.ORANGE)
-            self.text('DASH COOLDOWN', (x+75, 484), 18, S.MUTED)
+            self.paragraph('Dash when your paths meet. The ring shows your attack is active.', (x, 290))
+            self.text(f'{S.DASH_DAMAGE} damage per dash hit', (x, 386), 22)
+            self.text(f'{S.DASH_COOLDOWN:g}s dash cooldown', (x, 419), 22)
             full = all(g.item_count(p) >= S.MAX_ITEMS_PER_PLAYER for p in range(2))
             notice = 'Arena full. Fight to the finish.' if full else f'Next build break in {max(0, math.ceil(g.next_placement-g.elapsed))}s'
-            self.paragraph(notice, (x, 565), color=S.WHITE)
-            self.paragraph('Spikes hurt both players. Ice slows movement. Most health wins at 90 seconds.', (x, 613))
+            self.paragraph(notice, (x, 505), color=S.INK)
+            self.paragraph('Most health wins when time runs out.', (x, 550))
             self.button('PAUSE  /  ESC', (x, 710, 322, 44), 'pause', S.MUTED)
 
     def draw(self):
@@ -292,17 +276,13 @@ class App:
             self.game.aim(0, (keys[pygame.K_d]-keys[pygame.K_a])*85*dt)
             self.game.aim(1, (keys[pygame.K_RIGHT]-keys[pygame.K_LEFT])*85*dt)
             self.game.update(dt)
-            if self.game.state == 'combat':
-                for ball in self.game.balls:
-                    trail = self.trails[ball.player]
-                    trail.append(tuple(ball.pos))
-                    del trail[:-9]
             self.draw()
         pygame.quit()
 
     def smoke_test(self):
         output = Path('artifacts')
         output.mkdir(exist_ok=True)
+        # Set up each screen directly so we can check the drawings without playing a match.
         for state in ('menu', 'aim', 'combat', 'placement', 'paused', 'round_end', 'match_end'):
             self.game.restart()
             self.game.state = state

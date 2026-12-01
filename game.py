@@ -19,6 +19,7 @@ class Ball:
     attack: bool = False
     immunity: float = 0.0
     ice_time: float = 0.0
+    # Each ball remembers the items it touched on the previous physics step.
     contacts: set = field(default_factory=set)
 
     @property
@@ -34,12 +35,14 @@ class Ball:
     def dash(self):
         if self.cooldown > 0:
             return False
+        # The speed boost ends by itself. The attack can end sooner if it lands.
         self.cooldown = S.DASH_COOLDOWN
         self.dash_time = S.DASH_DURATION
         self.attack = True
         return True
 
     def damage(self, amount):
+        # Give the ball a moment to get clear before it can take another hit.
         if self.immunity > 0:
             return False
         self.health = max(0, self.health - amount)
@@ -47,6 +50,7 @@ class Ball:
         return True
 
     def tick(self, dt):
+        # Keep timers at zero once they expire so the rest of the code can check them directly.
         for name in ('cooldown', 'dash_time', 'immunity', 'ice_time'):
             setattr(self, name, max(0.0, getattr(self, name) - dt))
         if self.dash_time == 0:
@@ -77,6 +81,7 @@ def ball_collision(a, b):
     distance = offset.length()
     if distance > 2 * S.BALL_RADIUS:
         return False
+    # Pick a direction if the centres happen to be on the exact same spot.
     normal = offset / distance if distance > 0.00001 else Vector2(1, 0)
     overlap = 2 * S.BALL_RADIUS - distance
     # Move both balls apart so they don't stay stuck inside each other.
@@ -84,6 +89,7 @@ def ball_collision(a, b):
     b.pos += normal * (overlap / 2 + 0.01)
     va, vb = a.velocity, b.velocity
     approach = (va - vb).dot(normal)
+    # An overlap still needs fixing, but balls moving apart don't hit again.
     if approach <= 0:
         return False
 
@@ -92,6 +98,7 @@ def ball_collision(a, b):
     new_a, new_b = va - approach * normal, vb + approach * normal
     a.direction = new_a.normalize() if new_a.length_squared() > 0.00001 else -normal
     b.direction = new_b.normalize() if new_b.length_squared() > 0.00001 else normal
+    # Read both attacks before using either one up so a head-on double dash can hit both players.
     attack_a, attack_b = a.attack, b.attack
     if attack_a:
         b.damage(S.DASH_DAMAGE)
@@ -106,6 +113,7 @@ class Game:
     def __init__(self):
         self.scores = [0, 0]
         self.round_number = 0
+        # Set up the balls for the menu preview as well as the first round.
         self.new_round()
         self.state = 'menu'
 
@@ -139,6 +147,7 @@ class Game:
     def aim(self, player, change):
         if self.state != 'aim' or self.ready[player]:
             return
+        # Measure aim from the direction to the centre so every launch points inward.
         self.angles[player] = max(-65, min(65, self.angles[player] + change))
         inward = Vector2(S.ARENA_CENTER) - self.balls[player].pos
         self.balls[player].direction = inward.normalize().rotate(self.angles[player])
@@ -158,6 +167,7 @@ class Game:
             self.balls[player].dash()
 
     def pause(self):
+        # Resume the screen we came from, including a half-finished placement turn.
         if self.state == 'paused':
             self.state = self.previous_state
         elif self.state in ('combat', 'countdown', 'placement', 'aim'):
@@ -190,6 +200,7 @@ class Game:
         if not valid or self.item_count(self.placer) >= S.MAX_ITEMS_PER_PLAYER:
             return False
         self.items.append(Item(self.selected_item, Vector2(pos), self.placer))
+        # Placing an item and skipping both finish the player's turn.
         self.skip()
         return True
 
@@ -212,6 +223,7 @@ class Game:
             self.state = 'placement'
 
     def finish_round(self):
+        # Comparing health handles knockouts and timeouts with the same rule.
         h1, h2 = [b.health for b in self.balls]
         if h1 == h2:
             self.result = 'ROUND DRAW'
@@ -227,6 +239,7 @@ class Game:
             if self.countdown == 0:
                 self.state = 'combat'
             return
+        # Placement and pause leave the combat clock and all ball timers where they were.
         if self.state != 'combat':
             return
         # Move in small steps so a fast dash is less likely to jump through a ball.
@@ -235,6 +248,7 @@ class Game:
         for _ in range(steps):
             self.physics(step)
             self.elapsed += step
+            # If a round ends at the break time, show the result first.
             if any(b.health <= 0 for b in self.balls) or self.elapsed >= S.ROUND_DURATION:
                 self.finish_round()
                 break
@@ -262,6 +276,7 @@ class Game:
                 if distance > contact_distance:
                     continue
                 if item.kind == 'ice':
+                    # Slow the ball on entry. Staying in the ice doesn't reset the timer.
                     if index not in ball.contacts:
                         ball.ice_time = S.ICE_DURATION
                 else:
@@ -272,4 +287,5 @@ class Game:
                     if index not in ball.contacts:
                         ball.damage(S.SPIKE_DAMAGE)
             ball.contacts = touching
+            # Check the wall again since separating a collision can push a ball outward.
             wall_collision(ball)

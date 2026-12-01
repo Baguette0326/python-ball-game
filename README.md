@@ -74,7 +74,7 @@ Placement and countdown time do not count toward combat time. If a round ends wh
 
 ### Dash attacks
 
-Pressing dash briefly increases the ball's speed in its current travel direction and activates an attack. A bright ring indicates the attack window; a visible meter shows when dash is available again.
+Pressing dash briefly increases the ball's speed in its current travel direction and activates an attack. An ink ring shows when the attack is active. The cooldown text shows when dash is available again.
 
 | Contact | Result |
 | --- | --- |
@@ -86,7 +86,7 @@ Pressing dash briefly increases the ball's speed in its current travel direction
 
 An attack can damage the opponent at most once per dash. It is consumed on opponent contact even if that opponent is temporarily immune. The speed boost can continue until its timer expires, while the attack ring disappears once consumed.
 
-Give a damaged ball a short period of immunity to all further damage. Flash its outline so this is visible. Physical bouncing still happens during immunity. Evaluate simultaneous damage using both players' states before applying health changes, so update order does not decide a winner.
+Give a damaged ball a short period of immunity to all further damage. An exclamation mark above the ball shows this. Physical bouncing still happens during immunity. Evaluate simultaneous damage using both players' states before applying health changes, so update order does not decide a winner.
 
 ### Initial tuning values
 
@@ -150,25 +150,25 @@ Use Escape to pause/resume combat, R to restart from a result screen, and the wi
 
 ## Visual direction
 
-Aim for a clean arcade look with readable movement and feedback. Pygame shapes are enough for the first version; custom artwork can wait.
+The demo looks like a game sketched on paper. It uses basic Pygame shapes and text.
 
 | Element | Appearance and purpose |
 | --- | --- |
-| Background | Dark navy, with minimal decoration. |
-| Arena | A large circle with a clear light boundary and a slightly lighter interior. |
-| Player 1 | Cyan ball labelled "1". |
-| Player 2 | Orange ball labelled "2". |
+| Background | Plain off-white. |
+| Arena | A slightly wobbly ink circle with a few loose pencil strokes. |
+| Player 1 | Teal ball labelled "1". |
+| Player 2 | Rust-orange ball labelled "2". |
 | Health | Matching bars plus numeric health at the top corners. |
-| Match information | Round wins and remaining combat time at the top centre. |
-| Dash ready | Clearly labelled ready indicator beside each health bar. |
-| Dash active | Bright attack ring and a short optional trail. |
-| Damage | Brief outline flash and optional small damage number. |
-| Spike | Red circular obstacle with visible triangular spikes. |
-| Ice | Pale-blue zone with an ice symbol and a clear boundary. |
+| Match information | Wins in the sidebar and time above the arena. |
+| Dash ready | Text below the arena shows readiness or cooldown. |
+| Dash active | Thin ink ring around the ball. |
+| Damage | A brief exclamation mark above the hit ball. |
+| Spike | Red star outline. |
+| Ice | Blue circle with a snowflake. |
 | Placement | Current player's name, item choices, validity preview, and skip hint. |
 | Round result | Winner or draw, match score, and next-round/restart prompts. |
 
-Use labels, shapes, and animation as well as colour. Keep flashes brief and avoid effects that hide collisions.
+Numbers, labels, and shapes help distinguish players and items alongside colour.
 
 Suggested layout, not a screenshot:
 
