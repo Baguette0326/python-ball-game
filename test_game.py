@@ -7,6 +7,7 @@ os.environ['SDL_AUDIODRIVER'] = 'dummy'
 
 import math
 import unittest
+from unittest.mock import patch
 import pygame
 
 from game import Ball, Game, Item, ball_collision, wall_collision
@@ -88,35 +89,52 @@ class RulesTests(unittest.TestCase):
         g.physics(0)
         self.assertEqual(b.health, 90)
 
-    def test_ice_expires_without_continuous_refresh(self):
+    def test_ice_redirects_outward_once_per_visit_at_the_same_speed(self):
+        g = Game()
+        b = g.balls[0]
+        g.items = [Item('ice', pygame.Vector2(365, 430), 0)]
+        b.pos, b.direction = pygame.Vector2(325, 430), pygame.Vector2(1, 0)
+        b.dash()
+        speed_before = b.velocity.length()
+        with patch('game.random.uniform', side_effect=[45, -30]) as angle:
+            g.physics(0)
+            self.assertEqual(b.direction, pygame.Vector2(-1, 0).rotate(45))
+            self.assertAlmostEqual(b.velocity.length(), speed_before)
+            self.assertTrue(b.attack)
+            self.assertEqual(b.health, S.MAX_HEALTH)
+            self.assertEqual(b.ice_flash, S.ICE_FLASH_DURATION)
+            g.physics(0)
+            self.assertEqual(angle.call_count, 1)
+            b.pos.x = 323.9
+            g.physics(0)
+            b.pos.x = 325
+            g.physics(0)
+            self.assertEqual(b.direction, pygame.Vector2(-1, 0).rotate(-30))
+            self.assertEqual(angle.call_count, 2)
+
+    def test_ice_at_exact_centre_has_a_valid_exit_direction(self):
         g = Game()
         b = g.balls[0]
         g.items = [Item('ice', b.pos.copy(), 0)]
-        g.physics(0)
-        self.assertEqual(b.ice_time, S.ICE_DURATION)
-        self.assertAlmostEqual(b.speed, S.BASE_SPEED*S.ICE_MULTIPLIER)
-        b.dash()
-        self.assertAlmostEqual(b.speed, S.BASE_SPEED*S.ICE_MULTIPLIER*S.DASH_MULTIPLIER)
-        b.tick(2)
-        g.physics(0)
-        self.assertEqual(b.ice_time, 0)
-        self.assertEqual(b.speed, S.BASE_SPEED)
+        with patch('game.random.uniform', return_value=90):
+            g.physics(0)
+        self.assertEqual(b.direction, pygame.Vector2(0, 1))
 
     def test_pause_and_placement_freeze_all_timers(self):
         g = Game()
         g.state = 'combat'
         g.dash(0)
-        g.balls[0].ice_time = 1
+        g.balls[0].ice_flash = S.ICE_FLASH_DURATION
         g.balls[0].immunity = 0.4
         before = (g.balls[0].pos.copy(), g.balls[0].cooldown, g.balls[0].dash_time,
-                  g.balls[0].ice_time, g.balls[0].immunity, g.elapsed)
+                  g.balls[0].ice_flash, g.balls[0].immunity, g.elapsed)
         g.pause()
         g.update(10)
         g.pause()
         g.begin_placement()
         g.update(10)
         after = (g.balls[0].pos, g.balls[0].cooldown, g.balls[0].dash_time,
-                 g.balls[0].ice_time, g.balls[0].immunity, g.elapsed)
+                 g.balls[0].ice_flash, g.balls[0].immunity, g.elapsed)
         self.assertEqual(before, after)
 
     def test_placement_validation_turns_and_caps(self):

@@ -150,7 +150,7 @@ class App:
             # Keep short status marks so players can still tell what just happened.
             if ball.attack:
                 pygame.draw.circle(self.screen, S.INK, ball.pos, S.BALL_RADIUS+6, 2)
-            if ball.ice_time > 0:
+            if ball.ice_flash > 0:
                 pygame.draw.circle(self.screen, S.ICE, ball.pos, S.BALL_RADIUS+4, 2)
             if ball.immunity > 0:
                 self.text('!', ball.pos+(0, -29), 22, S.RED, center=True)
@@ -229,7 +229,7 @@ class App:
             self.button(('SELECTED: ' if g.selected_item == 'spike' else '')+'1 / SPIKE', (x, 398, 322, 48), 'spike', S.RED)
             self.text('Solid obstacle. 10 damage on contact.', (x, 457), 20, S.MUTED)
             self.button(('SELECTED: ' if g.selected_item == 'ice' else '')+'2 / ICE', (x, 500, 322, 48), 'ice', S.ICE)
-            self.text('Pass through. Slow for 1.5 seconds.', (x, 559), 20, S.MUTED)
+            self.text('Sends the ball off in a random direction.', (x, 559), 20, S.MUTED)
             reason = g.message or g.valid_placement(self.mouse)[1]
             self.paragraph(reason, (x, 607), color=S.INK)
             self.button('SKIP TURN  /  ENTER', (x, 690, 322, 50), 'skip', S.MUTED)

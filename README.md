@@ -103,7 +103,7 @@ These are proposals, not tested balance results. Keep them together in a setting
 | Dash damage | 20 health |
 | Spike damage | 10 health |
 | Damage immunity | 0.4 seconds after damage |
-| Ice slowdown | 60% of normal speed for 1.5 seconds |
+| Ice redirect | Random outward angle on contact, with a 0.3-second blue ring |
 | Maximum placed items | 6 total, at most 3 per player |
 
 ## Items and arena building
@@ -114,13 +114,9 @@ A stationary circular obstacle with a red spiked outline. It bounces either play
 
 Placement changes the useful routes through the arena. Players can put spikes near likely bounce paths, but their own ball remains vulnerable too.
 
-### Ice block: second item to implement
+### Slippery ice
 
-For the first version, make this a **passable ice zone** with a pale-blue circular footprint and an ice-block symbol inside. This keeps its collision area understandable while avoiding a second solid obstacle shape.
-
-Entering it applies a temporary slowdown and blue outline. Leaving it does not immediately cancel the effect. Staying inside does not refresh the timer every frame; a new entry can refresh it, but slowdown never stacks. Dash remains available while slowed, so the two speed multipliers combine. The effect never sets velocity to zero.
-
-A full freeze can be explored later, after deciding how a stationary ball responds to impacts and how its direction is restored. Slowing first is simpler and keeps both players involved.
+A blue snowflake marks a slippery patch. When either ball enters, the patch sends it off at a random angle pointing away from the centre of the ice. The ball keeps its current speed and any active dash. A brief blue ring marks the redirect. The patch triggers again on the next visit after the ball leaves.
 
 ### Placement rules
 
@@ -131,7 +127,7 @@ A full freeze can be explored later, after deciding how a stationary ball respon
 - A player can place one item or skip. If no valid location is available, skipping always works.
 - Each player can own at most three items. Ownership limits placement only; every item affects both players.
 - Items remain for the rest of the round. Once both players reach the limit, skip further placement breaks.
-- Freeze movement and all combat timers during placement, including dash, immunity, ice, and the round clock.
+- Freeze movement and all combat timers during placement, including dash, immunity, the ice ring, and the round clock.
 
 Shield pickups, healing, moving obstacles, and live placement during combat are stretch ideas. Add them only after the main rules work reliably.
 
@@ -206,7 +202,7 @@ Keep the implementation understandable for the whole group. Pygame handles the w
 
 **Ball against spike:** treat the spike as a fixed circular obstacle, using the visible outer tips as its collision radius. Separate overlap and reflect an approaching ball about the contact normal. Track new contact separately from damage immunity.
 
-**Speed and effects:** separate motion direction from timed dash/ice modifiers. Reconcile speed when an effect ends using the current travel direction; do not restore an old velocity that could undo a bounce. Bound speeds so repeated collisions cannot create runaway motion. This is arcade physics, so exact energy conservation is secondary to predictable behaviour.
+**Speed and direction:** dash sets the ball's speed. Collisions and ice change its direction. When dash ends, the ball returns to normal speed with its current direction.
 
 **Fast movement:** use small physics steps, with maximum travel per step smaller than the smallest relevant collision radius. Test dash-speed contacts and slow frames specifically. A render-rate target alone does not prevent a ball from jumping through another ball or obstacle.
 
@@ -236,7 +232,7 @@ The demo implements these stages as a starting point. The group should now play 
 | 1. Movement | Pygame window, arena, two balls, launch setup, wall bounces | Balls remain inside the arena and movement is stable. |
 | 2. First playable fight | Ball collisions, dash, health, timer, result, restart | Two players can finish and restart a round without editing code. |
 | 3. Arena building | Placement breaks and spike obstacles | Placement is valid, both players can be hurt, and the fight resumes correctly. |
-| 4. Ice and match flow | Temporary slowdown, round wins, first-to-two match | Effects expire correctly and round resets clear all temporary state. |
+| 4. Ice and match flow | Random ice redirects, round wins, first-to-two match | Ice triggers once per visit and round resets clear all temporary state. |
 | 5. Presentation quality | Clear HUD, feedback, instructions, packaging | A new player can understand the controls and play on the demonstration computer. |
 
 The first playable fight is the priority. If time is tight, stabilise combat and spikes before adding ice, sound, trails, or extra items. Playtest whether dash timing gives enough control; consider steering only if repeated games show that players cannot meaningfully influence outcomes.
@@ -259,7 +255,7 @@ These are starting responsibilities, not claims about completed contributions. S
 - [ ] Ordinary contacts do no damage; one dash can damage at most once.
 - [ ] Simultaneous dashes and simultaneous eliminations are handled fairly.
 - [ ] Spike contacts damage either player and respect immunity.
-- [ ] Ice expires, does not stack, and interacts predictably with dash.
+- [ ] Ice sends balls outward once per visit and preserves dash speed.
 - [ ] Placement rejects overlap and always permits skipping.
 - [ ] Placement and pause preserve all combat timers and movement state.
 - [ ] Restart clears hazards, effects, input locks, contact history, and scores as appropriate.
@@ -281,7 +277,7 @@ This README is the development overview; the final rules sheet should describe t
 
 - Which existing game are we adapting, or has the instructor agreed to the from-scratch route?
 - Are launch aiming and timed dashes enough control after playtesting?
-- Should ice remain a slowdown, or is a full freeze worth the extra complexity?
+- Do ice redirects make hazard placement more interesting in playtests?
 - Do the proposed damage, cooldown, and placement timings feel fair?
 - Who owns each initial work area, and when will the group combine and play the first build?
 

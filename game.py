@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 import math
+import random
 
 from pygame import Vector2
 
@@ -18,15 +19,14 @@ class Ball:
     dash_time: float = 0.0
     attack: bool = False
     immunity: float = 0.0
-    ice_time: float = 0.0
+    ice_flash: float = 0.0
     # Each ball remembers the items it touched on the previous physics step.
     contacts: set = field(default_factory=set)
 
     @property
     def speed(self):
-        # Dash and ice change speed without changing the direction from the last bounce.
-        return (S.BASE_SPEED * (S.DASH_MULTIPLIER if self.dash_time > 0 else 1)
-                * (S.ICE_MULTIPLIER if self.ice_time > 0 else 1))
+        # Dashing changes speed. Bounces and ice set the travel direction separately.
+        return S.BASE_SPEED * (S.DASH_MULTIPLIER if self.dash_time > 0 else 1)
 
     @property
     def velocity(self):
@@ -51,7 +51,7 @@ class Ball:
 
     def tick(self, dt):
         # Keep timers at zero once they expire so the rest of the code can check them directly.
-        for name in ('cooldown', 'dash_time', 'immunity', 'ice_time'):
+        for name in ('cooldown', 'dash_time', 'immunity', 'ice_flash'):
             setattr(self, name, max(0.0, getattr(self, name) - dt))
         if self.dash_time == 0:
             self.attack = False
@@ -94,7 +94,7 @@ def ball_collision(a, b):
         return False
 
     # The bounce swaps the part of each velocity along the line between the balls.
-    # Use the new directions but keep each ball's own dash or ice effect.
+    # Use the new directions but keep each ball's own dash speed.
     new_a, new_b = va - approach * normal, vb + approach * normal
     a.direction = new_a.normalize() if new_a.length_squared() > 0.00001 else -normal
     b.direction = new_b.normalize() if new_b.length_squared() > 0.00001 else normal
@@ -270,15 +270,21 @@ class Game:
                 offset = ball.pos - item.pos
                 distance = offset.length()
                 contact_distance = S.BALL_RADIUS + S.ITEM_RADIUS
-                # Leave a little margin so nudging a ball out of a spike doesn't count as a fresh hit.
-                if distance <= contact_distance + 0.5:
+                # Spikes need a small margin because a bounce nudges the ball outside.
+                margin = 0.5 if item.kind == 'spike' else 0
+                if distance <= contact_distance + margin:
                     touching.add(index)
                 if distance > contact_distance:
                     continue
                 if item.kind == 'ice':
-                    # Slow the ball on entry. Staying in the ice doesn't reset the timer.
+                    # Pick a random angle pointing away from the ice. Redirect only once per visit.
                     if index not in ball.contacts:
-                        ball.ice_time = S.ICE_DURATION
+                        if distance > 0.00001:
+                            ball.direction = (offset / distance).rotate(random.uniform(-80, 80))
+                        else:
+                            # At the exact centre, every direction leads out of the patch.
+                            ball.direction = Vector2(1, 0).rotate(random.uniform(0, 360))
+                        ball.ice_flash = S.ICE_FLASH_DURATION
                 else:
                     normal = offset.normalize() if distance > 0.00001 else -ball.direction
                     ball.pos = item.pos + normal * (contact_distance + 0.01)
