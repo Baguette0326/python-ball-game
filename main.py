@@ -26,16 +26,18 @@ class App:
         self.mouse = (0, 0)
 
     def text(self, value, xy, size=24, color=S.INK, center=False):
+        """Draw value at pixel coordinates xy. Use xy as the centre when center is True."""
         rendered = self.fonts[size].render(str(value), True, color)
         rect = rendered.get_rect(center=xy) if center else rendered.get_rect(topleft=xy)
         self.screen.blit(rendered, rect)
         return rect
 
     def paragraph(self, value, xy, width=305, color=S.MUTED, size=22):
-        # Pygame draws one line at a time, so wrap long hints to fit the sidebar.
+        """Draw text from xy within width pixels and return the y position below it."""
         x, y = xy
         line = ''
         for word in value.split():
+            # Try adding the next word. If it won't fit, draw this line and start another.
             candidate = (line + ' ' + word).strip()
             if self.fonts[size].size(candidate)[0] > width and line:
                 self.text(line, (x, y), size, color)
@@ -48,6 +50,7 @@ class App:
         return y + size + 4
 
     def button(self, label, rect, action, color=S.INK):
+        """Draw label in pixel bounds rect and register an action name for clicks."""
         rect = pygame.Rect(rect)
         if rect.collidepoint(self.mouse):
             pygame.draw.rect(self.screen, S.HOVER, rect)
@@ -109,6 +112,7 @@ class App:
                 g.place(event.pos)
 
     def draw_item(self, item, ghost=False):
+        """Draw an Item. Set ghost for the thinner preview shown before placement."""
         pos = item.pos
         color = S.RED if item.kind == 'spike' else S.ICE
         x, y = round(pos.x), round(pos.y)
@@ -134,6 +138,7 @@ class App:
         # A steady wobble makes the outline look drawn by hand. Physics still uses a circle.
         points = []
         for i in range(100):
+            # Sample one full turn. Each point gets a slightly different radius for the sketch effect.
             angle = i * math.tau / 100
             radius = S.ARENA_RADIUS + 1.8*math.sin(11*angle) + math.cos(23*angle)
             points.append(center + pygame.Vector2(math.cos(angle), math.sin(angle))*radius)
@@ -142,6 +147,7 @@ class App:
         for start, stop in ((5, 18), (36, 49), (65, 75), (86, 98)):
             pygame.draw.lines(self.screen, S.MUTED, False,
                               [center + (p-center)*1.015 for p in points[start:stop]])
+        # Draw items first so the balls stay visible when they cross an ice patch.
         for item in self.game.items:
             self.draw_item(item)
         for ball in self.game.balls:
@@ -265,6 +271,7 @@ class App:
 
     def run(self):
         self.draw()
+        # Repeat input, simulation, and drawing until the player closes the window.
         while self.running:
             # Pygame gives us milliseconds. Cap the gap so one slow frame can't jump the match ahead.
             dt = min(self.clock.tick(60)/1000, 0.1)

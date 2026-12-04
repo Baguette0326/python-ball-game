@@ -11,6 +11,8 @@ import settings as S
 
 @dataclass
 class Ball:
+    """A player's ball. Player IDs are 0 and 1, and pos is the centre in pixels."""
+
     player: int
     pos: Vector2
     direction: Vector2
@@ -33,6 +35,7 @@ class Ball:
         return self.direction * self.speed
 
     def dash(self):
+        """Try a dash. Return True if it started, or False during cooldown."""
         if self.cooldown > 0:
             return False
         # The speed boost ends by itself. The attack can end sooner if it lands.
@@ -42,6 +45,7 @@ class Ball:
         return True
 
     def damage(self, amount):
+        """Try to subtract amount HP. Return True if the hit took effect."""
         # Give the ball a moment to get clear before it can take another hit.
         if self.immunity > 0:
             return False
@@ -50,7 +54,8 @@ class Ball:
         return True
 
     def tick(self, dt):
-        # Keep timers at zero once they expire so the rest of the code can check them directly.
+        """Advance this ball's timers by dt seconds of active combat."""
+        # All four timers count down the same way. Stop them at zero so checking expiry is easy.
         for name in ('cooldown', 'dash_time', 'immunity', 'ice_flash'):
             setattr(self, name, max(0.0, getattr(self, name) - dt))
         if self.dash_time == 0:
@@ -65,6 +70,7 @@ class Item:
 
 
 def wall_collision(ball):
+    """Move a Ball back inside the arena and bounce it if it was heading out."""
     offset = ball.pos - S.ARENA_CENTER
     # Use the ball's edge to decide when it hits the wall.
     limit = S.ARENA_RADIUS - S.BALL_RADIUS
@@ -77,6 +83,7 @@ def wall_collision(ball):
 
 
 def ball_collision(a, b):
+    """Separate two Ball objects in place. Return True if they bounced."""
     offset = b.pos - a.pos
     distance = offset.length()
     if distance > 2 * S.BALL_RADIUS:
@@ -145,6 +152,7 @@ class Game:
         self.new_round()
 
     def aim(self, player, change):
+        """Turn player 0 or 1's launch arrow by change degrees."""
         if self.state != 'aim' or self.ready[player]:
             return
         # Measure aim from the direction to the centre so every launch points inward.
@@ -153,6 +161,7 @@ class Game:
         self.balls[player].direction = inward.normalize().rotate(self.angles[player])
 
     def lock(self, player):
+        """Lock the aim of player 0 or 1. Start the countdown when both are ready."""
         if self.state == 'aim':
             self.ready[player] = True
             if all(self.ready):
@@ -182,6 +191,7 @@ class Game:
         return self.placement_queue[0] if self.placement_queue else None
 
     def valid_placement(self, pos):
+        """Check the item's proposed centre, pos in screen pixels. Return (valid, hint)."""
         pos = Vector2(pos)
         # Leave room for a ball to get past the item, and keep it away from both players.
         if pos.distance_to(S.ARENA_CENTER) > S.ARENA_RADIUS - S.ITEM_RADIUS - 2*S.BALL_RADIUS:
@@ -193,6 +203,7 @@ class Game:
         return True, 'Click to place here.'
 
     def place(self, pos):
+        """Try to place the selected item at screen coordinates pos. Return True on success."""
         if self.state != 'placement':
             return False
         valid, reason = self.valid_placement(pos)
@@ -234,6 +245,7 @@ class Game:
         self.state = 'match_end' if max(self.scores) >= 2 else 'round_end'
 
     def update(self, dt):
+        """Advance the current game state by dt seconds from the main loop."""
         if self.state == 'countdown':
             self.countdown = max(0, self.countdown - dt)
             if self.countdown == 0:
@@ -246,6 +258,7 @@ class Game:
         steps = max(1, math.ceil(dt / S.PHYSICS_STEP))
         step = dt / steps
         for _ in range(steps):
+            # Check for a knockout or a placement break after every small move.
             self.physics(step)
             self.elapsed += step
             # If a round ends at the break time, show the result first.
@@ -259,12 +272,15 @@ class Game:
                     break
 
     def physics(self, dt):
+        """Move the balls and check collisions for one step of dt seconds."""
+        # Move both balls first so we check their collision at the same point in time.
         for ball in self.balls:
             ball.tick(dt)
             ball.pos += ball.velocity * dt
             wall_collision(ball)
         ball_collision(*self.balls)
         for ball in self.balls:
+            # Build a fresh set for this step. The item index lets us tell a new hit from a lingering one.
             touching = set()
             for index, item in enumerate(self.items):
                 offset = ball.pos - item.pos
@@ -280,6 +296,7 @@ class Game:
                     # Pick a random angle pointing away from the ice. Redirect only once per visit.
                     if index not in ball.contacts:
                         if distance > 0.00001:
+                            # Divide by distance to get a unit vector, then turn it within 80 degrees of outward.
                             ball.direction = (offset / distance).rotate(random.uniform(-80, 80))
                         else:
                             # At the exact centre, every direction leads out of the patch.
